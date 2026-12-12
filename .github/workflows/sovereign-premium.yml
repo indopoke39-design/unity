@@ -1,0 +1,119 @@
+name: Build Iron Sovereign Premium APK
+on:
+  workflow_dispatch:
+  push:
+    branches: [premium-ui-overhaul]
+    paths:
+      - 'IronSovereign_Enhanced_Source.zip'
+      - '.github/workflows/sovereign-premium.yml'
+      - 'Premium/**'
+permissions:
+  contents: read
+concurrency:
+  group: iron-sovereign-premium
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      GODOT_VERSION: 4.6.3
+    steps:
+      - uses: actions/checkout@v4
+      - name: Extract exact upgraded source
+        run: |
+          test -s IronSovereign_Enhanced_Source.zip
+          unzip -tq IronSovereign_Enhanced_Source.zip
+          mkdir -p sovereign
+          unzip -q IronSovereign_Enhanced_Source.zip -d sovereign
+          test -f sovereign/Phone/Visuals.cs
+          test -f sovereign/Phone/project.godot
+          # FACE_Z is documented as enum value 2; avoid version-specific C# enum spelling.
+          sed -i 's/PlaneMesh\.OrientationEnum\.FaceZ/(PlaneMesh.OrientationEnum)2/g' sovereign/Phone/Visuals.cs
+      - name: Apply premium overhaul to exact source
+        run: python3 Premium/apply_premium.py sovereign
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 9.0.x
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: ''
+      - name: Install build tools
+        shell: bash
+        run: |
+          set -euo pipefail
+          sdk="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          sdkmanager --sdk_root="$sdk" "platform-tools" "platforms;android-36" "build-tools;36.0.0"
+          echo "$sdk/build-tools/36.0.0" >> "$GITHUB_PATH"
+          mkdir -p "$HOME/.config/godot" "$HOME/.android"
+          printf '[gd_resource type="EditorSettings" format=3]\n\n[resource]\nexport/android/android_sdk_path = "%s"\nexport/android/java_sdk_path = "%s"\nexport/android/shutdown_adb_on_exit = false\n' "$sdk" "$JAVA_HOME" > "$HOME/.config/godot/editor_settings-4.6.tres"
+          sudo apt-get update -qq
+          sudo apt-get install -y xvfb xauth libgl1-mesa-dri libasound2t64
+      - name: Install matching Godot .NET and templates
+        shell: bash
+        run: |
+          set -euo pipefail
+          base="https://github.com/godotengine/godot-builds/releases/download/$GODOT_VERSION-stable"
+          curl -fL --retry 3 "$base/Godot_v$GODOT_VERSION-stable_mono_linux_x86_64.zip" -o /tmp/sovereign-godot.zip
+          unzip -q /tmp/sovereign-godot.zip -d "$RUNNER_TEMP/godot"
+          bin="$(find "$RUNNER_TEMP/godot" -type f -name 'Godot*mono_linux*x86_64' -print -quit)"
+          test -n "$bin"
+          chmod +x "$bin"
+          echo "GODOT=$bin" >> "$GITHUB_ENV"
+          "$bin" --version
+          curl -fL --retry 3 "$base/Godot_v$GODOT_VERSION-stable_mono_export_templates.tpz" -o /tmp/sovereign-templates.tpz
+          unzip -q /tmp/sovereign-templates.tpz -d "$RUNNER_TEMP/templates"
+          dest="$HOME/.local/share/godot/export_templates/$GODOT_VERSION.stable.mono"
+          mkdir -p "$dest"
+          cp -a "$RUNNER_TEMP/templates/templates/." "$dest/"
+          test -s "$dest/android_release.apk"
+          nupkgs="$(find "$RUNNER_TEMP/godot" -type d -name nupkgs -print -quit)"
+          if [ -n "$nupkgs" ]; then dotnet nuget add source "$nupkgs" --name godot-local; fi
+          sdkver="$(dotnet --list-sdks | awk '/^9\./ {v=$1} END {print v}')"
+          test -n "$sdkver"
+          printf '{"sdk":{"version":"%s","rollForward":"latestPatch"}}\n' "$sdkver" > sovereign/global.json
+      - name: Compile, run integration checks, export and sign test APK
+        working-directory: sovereign
+        shell: bash
+        run: |
+          set -euo pipefail
+          export KEYSTORE="$RUNNER_TEMP/iron-premium.p12"
+          export KSPASS="$(openssl rand -hex 20)"
+          echo "::add-mask::$KSPASS"
+          keytool -genkeypair -noprompt -storetype PKCS12 -keystore "$KEYSTORE" -storepass "$KSPASS" -keypass "$KSPASS" -alias iron -dname "CN=Iron Sovereign Premium Test" -keyalg RSA -keysize 2048 -validity 10000
+          bash Authoring/build.sh
+          test -s IronSovereign.apk
+          mv IronSovereign.apk IronSovereign-Premium.apk
+          sha256sum IronSovereign-Premium.apk > out/SHA256SUMS
+      - name: Render and check visual captures
+        working-directory: sovereign/Phone
+        shell: bash
+        run: |
+          set -euo pipefail
+          export ALSA_CONFIG_PATH="$PWD/../out/asound.conf"
+          export LIBGL_ALWAYS_SOFTWARE=1
+          timeout 180 xvfb-run -a -s '-screen 0 1280x720x24' "$GODOT" --rendering-method gl_compatibility --audio-driver ALSA -- --visual-check >../out/visual.log 2>&1
+          grep -F 'VISUAL CHECK COMPLETE' ../out/visual.log
+          if grep -Ei 'shader.*error|shader compilation failed|SCRIPT ERROR|ERROR:' ../out/visual.log; then exit 1; fi
+          test "$(find ../out/visual -name '*.png' | wc -l)" -eq 9
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: IronSovereign-Premium-Evidence
+          path: |
+            sovereign/out/*.log
+            sovereign/out/*.txt
+            sovereign/out/SHA256SUMS
+            sovereign/out/visual/*.png
+          if-no-files-found: ignore
+      - uses: actions/upload-artifact@v4
+        with:
+          name: IronSovereign-Premium-APK
+          path: |
+            sovereign/IronSovereign-Premium.apk
+            sovereign/out/SHA256SUMS
+          if-no-files-found: error
