@@ -1,0 +1,88 @@
+name: Build Godot C# APK
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'Godot/**'
+      - '.github/workflows/godot-android.yml'
+permissions:
+  contents: read
+concurrency:
+  group: iron-duel-godot-android
+  cancel-in-progress: true
+jobs:
+  apk:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      GODOT_VERSION: 4.5.1
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: |
+            8.0.x
+            9.0.x
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Install Android tools
+        shell: bash
+        run: |
+          set -euo pipefail
+          sdk="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          sdkmanager --sdk_root="$sdk" "platform-tools" "platforms;android-35" "build-tools;35.0.0" "ndk;28.1.13356709" "cmake;3.10.2.4988404"
+          mkdir -p "$HOME/.android" "$HOME/.config/godot"
+          keytool -genkeypair -noprompt -keystore "$HOME/.android/debug.keystore" -storepass android -keypass android -alias androiddebugkey -dname "CN=Android Debug,O=Android,C=US" -keyalg RSA -keysize 2048 -validity 10000
+          printf '[gd_resource type="EditorSettings" format=3]\n\n[resource]\nexport/android/android_sdk_path = "%s"\nexport/android/java_sdk_path = "%s"\nexport/android/debug_keystore = "%s"\n' "$sdk" "$JAVA_HOME" "$HOME/.android/debug.keystore" > "$HOME/.config/godot/editor_settings-4.5.tres"
+          cp "$HOME/.config/godot/editor_settings-4.5.tres" "$HOME/.config/godot/editor_settings-4.tres"
+          echo "GODOT_ANDROID_KEYSTORE_DEBUG_PATH=$HOME/.android/debug.keystore" >> "$GITHUB_ENV"
+          echo "GODOT_ANDROID_KEYSTORE_DEBUG_USER=androiddebugkey" >> "$GITHUB_ENV"
+          echo "GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD=android" >> "$GITHUB_ENV"
+      - name: Install Godot .NET and export templates
+        shell: bash
+        run: |
+          set -euo pipefail
+          base="https://github.com/godotengine/godot-builds/releases/download/$GODOT_VERSION-stable"
+          curl -fL --retry 3 "$base/Godot_v$GODOT_VERSION-stable_mono_linux_x86_64.zip" -o /tmp/godot.zip
+          unzip -q /tmp/godot.zip -d "$RUNNER_TEMP/godot"
+          bin="$(find "$RUNNER_TEMP/godot" -type f -name 'Godot*mono_linux*x86_64' -print -quit)"
+          test -n "$bin"
+          chmod +x "$bin"
+          echo "GODOT_BIN=$bin" >> "$GITHUB_ENV"
+          "$bin" --version
+          curl -fL --retry 3 "$base/Godot_v$GODOT_VERSION-stable_mono_export_templates.tpz" -o /tmp/templates.tpz
+          unzip -q /tmp/templates.tpz -d "$RUNNER_TEMP/templates"
+          dest="$HOME/.local/share/godot/export_templates/$GODOT_VERSION.stable.mono"
+          mkdir -p "$dest"
+          cp -a "$RUNNER_TEMP/templates/templates/." "$dest/"
+          test -s "$dest/android_debug.apk"
+      - name: Compile C# and import scene
+        shell: bash
+        working-directory: Godot
+        run: |
+          set -euo pipefail
+          dotnet new sln -n IronDuel --force
+          dotnet sln IronDuel.sln add IronDuel.csproj
+          dotnet build IronDuel.csproj -c Debug
+          "$GODOT_BIN" --headless --editor --path . --import
+      - name: Export Android ARM64 APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p build
+          "$GODOT_BIN" --headless --path Godot --export-debug Android "$GITHUB_WORKSPACE/build/IronDuel.apk"
+          test -s build/IronDuel.apk
+          unzip -tq build/IronDuel.apk
+          "${ANDROID_HOME:-$ANDROID_SDK_ROOT}/build-tools/35.0.0/apksigner" verify --verbose build/IronDuel.apk
+          unzip -Z1 build/IronDuel.apk | grep 'lib/arm64-v8a/libgodot_android.so'
+          sha256sum build/IronDuel.apk > build/IronDuel.apk.sha256
+      - uses: actions/upload-artifact@v4
+        with:
+          name: IronDuel-Godot-APK
+          path: |
+            build/IronDuel.apk
+            build/IronDuel.apk.sha256
+          if-no-files-found: error
