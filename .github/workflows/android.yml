@@ -1,0 +1,32 @@
+name: Build Iron Duel APK
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Build APK
+        uses: game-ci/unity-builder@v4
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+        with:
+          targetPlatform: Android
+          unityVersion: auto
+          androidExportType: androidPackage
+          buildMethod: IronDuelSetup.BuildCloud
+          allowDirtyBuild: true
+      - name: Check APK
+        run: test -s build/Android/IronDuel.apk && unzip -tq build/Android/IronDuel.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: IronDuel-APK
+          path: build/Android/IronDuel.apk
+          if-no-files-found: error
