@@ -28,7 +28,9 @@ def grid(b,m,rows,wrap=False,flip=False,us=1,vs=1):
     faces.extend([(a-w-1,a-1,a),(a-w-1,a,a-w)] if flip else [(a-w-1,a,a-1),(a-w-1,a-w,a)])
 # ring order x=sin,z=-cos. Outward standard cross points -Z for up x tangent.
 def ring(b,m,sections,n=16,x=0,z=0,fold=0,arc=pi,scale=1,shape=None):
- n=max(4,int(n*(1,.52,.28)[lod]))
+ if lod==2 and len(sections)>=4:
+  sections=[sections[0],sections[len(sections)//2],sections[-1]]
+ n=max(4,int(n*(1,.49,.218)[lod]))
  rows=[]
  for j,sec in enumerate(sections):
   h,w,d=sec[:3];cx=x+(sec[3] if len(sec)>3 else 0);cz=z+(sec[4] if len(sec)>4 else 0)
@@ -76,7 +78,7 @@ def face(f,k,leader):
    cord(b,(7,'824736'),(0,.041,-.095),(s*.023,.04,-.088),.0035,.002)
    cord(b,hair,(s*.073,.122,-.028),(s*.068,.045,-.035),.014,.009)
   oval(b,(7,'ab6350'),(0,.035,-.091),(.019,.004,.004))
- if k!=1 and f!=1 or k==0:
+ if (k!=1 and f!=1) or k==0:
   ring(b,hair,[(-.034-.01*f,.028,.027,0,-.06),(.005,.06,.057,0,-.038),(.029,.07,.072,0,-.017)],18,fold=.035)
   if lod==0:
    for s in [-1,1]:cord(b,hair,(0,.054,-.098),(s*.039,.033,-.083),.005,.009)
@@ -100,16 +102,27 @@ def face(f,k,leader):
    ring(b,steel,[(.005,.079,.116),(.066,.1,.148),(.098,.107,.133)],20,arc=1.8)
    if not lod:
     for i in range(-4,5):cord(b,iron,(i*.013,.046,-.144+.003*abs(i)),(i*.013,.084,-.144+.003*abs(i)),.002)
- if k!=1:
+ if k!=1 and lod<2:
   for s in [-1,1]:
    panel(b,iron if f!=2 else brass,(s*.081,.14,-.063),(s*.096,.127,.062),(s*.092,.019,.044),(s*.066,.005,-.069))
+ if not lod and leader:
+  for side in (-1,1):
+   # Embossed temple plates and fluted cheek rims
+   oval(b,brass,(side*.098,.137,-.009),(.012,.026,.023))
+   oval(b,gold,(side*.108,.14,-.008),(.006,.012,.011))
+   cord(b,brass,(side*.081,.138,-.064),(side*.066,.006,-.068),.004,.007)
+  if f in (1,4):
+   for side in [-1,1]:
+    for j in range(7):
+     oval(b,hair,(side*(.081+.005*sin(2*j)),.079-j*.029,.048),(.021,.022,.02))
+    trim(b,gold,-.085,.024,.024,.013,x=side*.081,z=.048,n=9)
  if leader or (f==2 and k==0):
   if f==0:
    for i in range(8 if lod<2 else 4):
     a=i*pi/4
     cord(b,gold,(.1*sin(a),.149,.119*cos(a)),(.093*sin(a),.198,.11*cos(a)),.013,.002)
   for i in range(-2,3) if not lod else [0]:
-   ring(b,coat if f!=2 else cherry,[(.248,.015,.024),(.315,.027,.072,0,.023),(.353,.028,.102,0,.074),(.372,.013,.064,0,.118)],10,x=.011*i,fold=.07)
+   ring(b,coat if f!=2 else cherry,[(.248,.015,.024),(.315,.027,.072,0,.023),(.353,.033,.102,0,.074),(.372,.013,.064,0,.118)],10,x=.011*i,fold=.07)
 def human(number):
  f,k=divmod(number,4);lead=k==3;heavy=k==2 or lead or number in (0,5,8,9)
  piping=gold if lead else brass if heavy else strap
@@ -147,8 +160,14 @@ def human(number):
    rows=[]
    for l in range(6 if not lod else 3):
     t=l/(5 if not lod else 2);v=(j+t)*length
-    rows.append([((i/6-1)*(.19+.133*v),-t*length,.027*sin(i*2+v)+.085*t) for i in range(13)])
+    rows.append([((i/6-1)*(.19+.133*v),-t*length,.024*sin(i*2+v)+.085*t) for i in range(0,13,3 if lod==2 else 1)])
    grid(15 if not j else 32,coat,rows,us=2,vs=2)
+   if not j and not lod and lead:
+    for side in (-1,1):
+     cord(15,brass,(side*.179,0,.024),(side*.247,-.465,.127),.005)
+    for v in [0,.019]:
+     cord(15,gold,(0,-.244+v,.064),(.072,-.162+v,.052),.007)
+     cord(15,gold,(0,-.244+v,.064),(-.072,-.162+v,.052),.007)
    if j and not lod:
     grid(32,gold if lead else linen,[[(x,y+.043,z+.003) for x,y,z in rows[-1]],[(x,y+.025,z+.004) for x,y,z in rows[-1]]])
  if number in (1,9,10,13,17) and lod<2:
@@ -165,7 +184,8 @@ def human(number):
   ring(a+1,steel if heavy and f in (0,2) else strap,[(-.29,.046,.047),(-.185,.059,.065),(-.06,.073,.074),(.033,.058,.061)],14)
   if lod<2:
    for y,r in [(-.266,.052),(-.065,.078)]:trim(a+1,piping,y,r,r,.016,n=12)
-  oval(a+2,boot,(0,0,0),(.054,.069,.071))
+  if lod<2:oval(a+2,boot,(0,0,0),(.054,.069,.071))
+  else:cord(a+2,boot,(0,.059,0),(0,-.063,0),.059,n=4)
   if not lod:
    for j in range(4):
     y=.044-j*.027;cord(a+2,iron if heavy else strap,(-.043,y,-.047),(.043,y,-.047),.017,.014)
@@ -182,7 +202,7 @@ def human(number):
   if not lod:trim(l+2,eye,-.079,.081,.16,.022,z=-.075)
 
 def mount():
- hide=(8,'814d36'); mane=(5,'291d1a');b=21
+ hide=(8,'69402e'); mane=(5,'291d1a');b=21
  # longitudinal stations from croup to chest
  rows=[]
  for z,y,w,h in [(.86,1.18,.045,.08),(.76,1.13,.244,.302),(.57,1.1,.318,.378),(.29,1.09,.304,.34),(.02,1.04,.322,.355),(-.28,1.049,.349,.392),(-.534,1.105,.312,.395),(-.674,1.12,.247,.297),(-.736,1.15,.113,.208)]:
@@ -195,7 +215,16 @@ def mount():
  ring(22,mane,[(.02,.062,.107,0,.248),(.18,.063,.102,0,.136),(.406,.068,.086,0,-.048),(.669,.04,.1,0,-.284)],12,fold=.075)
  ring(23,mane,[(-.944,.028,.039,0,.26),(-.761,.081,.072,0,.223),(-.34,.068,.074,0,.127),(.02,.053,.057)],14,fold=.1)
  for s in [-1,1]:
-  cord(22,hide,(s*.071,.574,-.337),(s*.108,.783,-.378),.047,.004)
+  cord(22,hide,(s*.071,.574,-.337),(s*.108,.748,-.378),.047,.004)
+  if not lod:
+   cord(22,mane,(s*.08,.609,-.387),(s*.107,.716,-.384),.021,.003)
+   cord(22,hide,(s*.126,.49,-.468),(s*.096,.46,-.548),.019,.011)
+   for z in [-.179,.18]:
+    cord(21,brass,(s*.315,1.22,z),(s*.312,.931,z),.013)
+   for z in [-.21,-.12,-.03,.06,.15,.24,.33]:
+    oval(21,brass,(s*.35,1.074,z),(.009,.009,.009),6)
+   for d in range(5):
+    cord(23,mane,(s*.031,-.068,.025),(s*(.034+d*.011),-.714-d*.041,.218+d*.015),.018,.008)
   if lod<2:
    oval(22,eye,(s*.123,.467,-.497),(.023,.026,.028))
    oval(22,mane,(s*.067,.203,-.686),(.022,.021,.032))
@@ -262,21 +291,26 @@ def gear(k):
    cord(19 if s==1 else 20,linen,(0,0,0),(0,1,0),.0022)
  elif k in (9,10):
   b=17
-  for side in [1,-1]:
+  for side in ([1] if lod==2 else [1,-1]):
    def shield(a,r):
     x=sin(a)*.394;y=cos(a)*.394
     if k==9:
      x*=.89+.17*cos(a);y=(.398 if cos(a)>0 else .541)*cos(a)
     return (x*r,y*r,-.078*(1-r*r)-.022*side)
-   for ri,ro,m in [(0.001,.89,coat),(.89,.947,gold),(.947,1,iron)]:
+   for ri,ro,m in ([(.001,1,coat)] if lod==2 else [(0.001,.89,coat),(.89,.947,gold),(.947,1,iron)]):
     grid(b,m,[[shield(a,r) for a in np.linspace(-pi,pi,33 if lod<2 else 13)] for r in [ri,ro]],flip=side<0)
+  if lod==2:return
   oval(b,iron,(0,0,-.097),(.112,.112,.066))
   oval(b,brass,(0,0,-.138),(.069,.069,.033))
   if lod<2:
    for i in range(12 if k==10 else 4):
     a=i*pi/(6 if k==10 else 2)
-    panel(b,linen,shield(a-.31,.227),shield(a-.081,.618),shield(a,.83),shield(a+.31,.227))
-    if not lod:oval(b,brass,shield(a,.964),(.013,.013,.012),7)
+    def inlay(angle,r):
+     x,y,z=shield(angle,r);return (x,y,z-.047)
+    panel(b,linen,inlay(a-.31,.227),inlay(a-.081,.618),inlay(a,.83),inlay(a+.31,.227))
+    if not lod:
+     x,y,z=shield(a,.964)
+     oval(b,brass,(x,y,z-.037),(.013,.013,.012),7)
    cord(b,strap,(-.139,0,.036),(.139,0,.036),.019)
 def write(n):
  p=np.array(points,float);f=np.array(faces,np.int32)

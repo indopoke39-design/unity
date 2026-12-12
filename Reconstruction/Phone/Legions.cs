@@ -20,6 +20,7 @@ public partial class Field
     {
         public MultiMeshInstance3D Node;
         public MultiMesh M;
+        bool used;
         public int Count;
         public Transform3D[] Items=new Transform3D[8];
         public Color[] Slots;
@@ -28,6 +29,7 @@ public partial class Field
             if(skin)Slots=new Color[8];
             M=new MultiMesh{UseCustomData=skin,UseColors=skin,TransformFormat=MultiMesh.TransformFormatEnum.Transform3D,Mesh=mesh,InstanceCount=8,VisibleInstanceCount=0};
             Node=new MultiMeshInstance3D{Multimesh=M,CastShadow=GeometryInstance3D.ShadowCastingSetting.Off};
+            if(skin)for(int i=0;i<8;i++)M.SetInstanceColor(i,Colors.White);
             parent.AddChild(Node);
         }
         public void Put(Basis r,G p,Color tag=default)
@@ -38,9 +40,13 @@ public partial class Field
         }
         public void Upload()
         {
-            if(Count==0 && M.VisibleInstanceCount==0)return;
-            if(M.InstanceCount<Count)M.InstanceCount=Items.Length;
-            for(int i=0;i<Count;i++){M.SetInstanceTransform(i,Items[i]);if(Slots!=null){M.SetInstanceColor(i,Colors.White);M.SetInstanceCustomData(i,Slots[i]);}}
+            if(Count==0 && !used)return;
+            used=Count!=0;
+            if(M.InstanceCount<Count){
+                M.InstanceCount=Items.Length;
+                if(Slots!=null)for(int i=0;i<Items.Length;i++)M.SetInstanceColor(i,Colors.White);
+            }
+            for(int i=0;i<Count;i++){M.SetInstanceTransform(i,Items[i]);if(Slots!=null){M.SetInstanceCustomData(i,Slots[i]);}}
             M.VisibleInstanceCount=Count;Count=0;
         }
     }
@@ -177,12 +183,13 @@ public partial class Field
         float threshold=radius*(prev==0?1.12f:.94f);
         float mid=(18+profile.Options[0]*5)*(prev==200?.94f:1.1f);
         int lod=skinLod[id]=distance<threshold*threshold?0:distance<mid*mid?100:200;
-        if(game==null)lod=0;
+        if(game==null||hide)lod=0;
         Commander chief=a.Team==0?scene.Player:scene.Enemy;
         var color=coats[a.Team*5+a.Model/4];
         int tint=row*400+396;
-        bones[tint]=color.R;bones[tint+1]=color.G;bones[tint+2]=color.B;bones[tint+3]=1;
+        bones[tint]=color.R;bones[tint+1]=color.G;bones[tint+2]=color.B;bones[tint+3]=a.Weapon==Gear.Bow&&a.Wind>0?1-a.Wind/(float)Rules.Get(Gear.Bow).Wind:0;
         tag=new Color((row%256)/255f,(row/256)/255f,((id*37+9)%17)/16f,a.Commander?1-chief.Skin*.22f:((id*23+8)%13)/12f);
+        if(hide)bones[tint+3]-=2;
         float alpha=clock.Alpha;
         float time=(game==null?elapsed:(tick+alpha)/30f)+id*.71f;
         float phase=Mathf.Lerp(a.LastStride,a.Stride,alpha);
@@ -215,8 +222,8 @@ public partial class Field
         var torso=Y(cycle*.096f+lane*.38f*action*(1-delivery))*X(-.104f*move+breath+.046f*a.Flash+.19f*died);
         var chest=hip+G.Up*(.049f+breath*.42f);
         Bone(0,hip,Y(-cycle*.092f));Bone(1,chest,torso);
-        Bone(2,chest+torso*new G(0,.563f,-.019f),Y(.05f*MathF.Sin(time))*X(-.046f*move-.21f*died));
-        var cape=chest+torso*new G(0,.429f,.143f);
+        Bone(2,chest+torso*new G(0,.537f,-.019f),Y(.05f*MathF.Sin(time))*X(-.046f*move-.21f*died));
+        var cape=chest+torso*new G(0,.436f,.183f);
         var flutter=X(-.145f-.23f*move+.046f*MathF.Sin(time*4))*Z(.046f*step);
         Bone(15,cape,flutter);Bone(32,cape+flutter*new G(0,-.48f,.085f),flutter*X(-.064f-.092f*MathF.Sin(time*5)));
         var local=turn.Inverse()*Pos(a.Velocity);
@@ -238,12 +245,17 @@ public partial class Field
         G left=hip+new G(-.369f,.167f,-.212f-.102f*step);
         float pitch=item switch{Gear.Lance=>-1.02f,Gear.Spear=>-.614f,Gear.Javelin=>-.27f,Gear.Greatsword=>-.74f,_=>-.424f};
         Basis tool=X(pitch)*Z(-.117f);
+        if(hide){
+            hand=hip+new G(.289f,.299f,-.691f);left=hip+new G(-.469f,.22f,-.651f);
+            tool=X(-.694f)*Z(-.091f);
+        }
         bool bow=item==Gear.Bow, cross=item==Gear.Crossbow, thrown=item==Gear.Javelin;
         left=left.Lerp(hip+new G(-.171f,.367f,-.506f),guard);
         if(bow||cross){
             var aim=Y(.19f*(1-action))*X(Mathf.Atan2(a.Elevation,stats.Speed)*action-.6f*(1-action));
-            G anchor=hip+new G(.065f,.473f-.312f*(1-action),-.192f);
-            float pull=bow?.12f+.493f*(a.Wind>0?wind:0):.184f;
+            G anchor=hip+new G(.065f,.477f-.151f*(1-action),-.192f);
+            float flex=bones[tint+3]+(hide?2:0);
+            float pull=bow?.157f+.457f*flex:.184f;
             if(cross&&released)pull=Mathf.Lerp(-.326f,.184f,Mathf.SmoothStep(0,.85f,recover));
             G center=anchor+aim*new G(-.055f,0,bow?-.476f:-.134f);
             G nock=center+aim*G.Back*pull;
@@ -251,7 +263,7 @@ public partial class Field
             Bone(16,center,aim);
             for(int j=0;j<2;j++){
                 float s=j==0?1:-1;
-                Tether(19+j,center+aim*(bow?new G(0,.818f*s,.157f):new G(s*.421f,0,-.326f)),nock);
+                Tether(19+j,center+aim*(bow?new G(0,.818f*s,.157f+flex*.084f):new G(s*.421f,0,-.326f)),nock);
             }
             if(a.Ammo>0&&(a.Wind>0||cross&&recover>.73f)){
                 Bone(18,nock+aim*G.Forward*(bow?.57f:.31f),aim*X(-Mathf.Pi/2));Model(lod+(bow?32:33),turn,pos);
@@ -260,6 +272,10 @@ public partial class Field
             var load=hip+(thrown?new G(.31f,.654f,.137f):high?new G(.281f,.83f,-.107f):new G(lane==0?.31f:.45f*lane,.424f,.018f));
             var hit=hip+new G(.164f+.098f*lane,high?.62f:lane==0?.23f:.39f,-.58f);
             hand=hand.Lerp(load.Lerp(hit,delivery),action);
+            if(item==Gear.Greatsword){
+                hand.X=Mathf.Clamp(hand.X,-.214f,.241f);
+                hand.Z=Math.Min(hand.Z,-.366f);
+            }
             float arc=lane*(.99f-1.18f*delivery);
             var impact=Y(arc)*X(Mathf.Lerp(thrown?-1.43f:high?.591f:-.512f,high?-1.36f:-1.56f,delivery));
             tool=tool.Slerp(impact,action);
@@ -272,13 +288,17 @@ public partial class Field
             hand=hip+new G(.235f,.53f+.222f*step,-.285f);
             left=hip+new G(-.235f,.53f-.222f*step,-.285f);
         }
-        if(!hide){
+        if(a.Commander){
+            float width=.956f+.044f*chief.Body;
+            turn=turn.ScaledLocal(new G(width,1,1));
+        }
+        {
             for(int i=0;i<2;i++){
                 float sign=1-i*2;int arm=3+3*i;
                 G shoulder=chest+torso*new G(sign*.236f,.381f,0);
                 G goal=i==0?hand:left;
                 Limb(arm,shoulder,goal,new G(sign*.48f,-.72f,.92f),.321f,.296f);
-                Bone(arm+2,goal,i==0?tool:Basis.Identity);
+                Bone(arm+2,goal,i==0||item==Gear.Greatsword?tool:Basis.Identity);
             }
             Model(lod+a.Model,turn,pos);
         }
@@ -287,7 +307,7 @@ public partial class Field
             if(a.Shield>0&&Rules.OneHand(item)){
                 var orient=Y(Mathf.Lerp(1.07f,.09f,guard));
                 // Translate the hand and shield together into the guard.
-                Bone(17,left+orient*G.Forward*.104f,orient);
+                Bone(17,left+orient*G.Forward*.042f,orient);
                 Model(lod+(a.Model/4 is 1 or 4?31:30),turn,pos);
             }
         }

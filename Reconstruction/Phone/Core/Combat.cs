@@ -75,16 +75,19 @@ namespace Iron
             {
                 mountHits[b.Id]+=Damage(s,speed,1,.18f,false);return;
             }
+            b.ContactTick=Tick;b.ContactHeight=height;b.ShieldHit=false;
             bool front=V.Dot(b.Facing,-dir)>.36f;
             if(front&&b.Blocking&&b.Stamina>=2)
             {
                 if(s.Speed==0&&source.Lane==b.Lane)
                 {
+                    b.ShieldHit=true;
                     if(b.Guard<=4)source.Stun=19;
                     b.Stamina=Math.Max(0,b.Stamina-5);return;
                 }
                 if(b.Shield>0&&OneHand(b.Weapon)&&height<1.6f+(b.Mounted?.85f:0))
                 {
+                    b.ShieldHit=true;
                     b.Shield=Math.Max(0,b.Shield-s.Power*.42f);b.Stamina=Math.Max(0,b.Stamina-9);return;
                 }
             }

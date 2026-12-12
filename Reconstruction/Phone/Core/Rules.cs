@@ -70,7 +70,8 @@ namespace Iron
         internal V GridOrigin;
         public V Park,Entry,Exit,ParkFace=V.UnitY,ChangeFrom,LastFace;
         public float Stride,LastStride,LastMotion,Motion,LastGuard,GuardBlend,LastLift;
-        public int ChangeTick=-1,ReleaseTick=-1;
+        public int ChangeTick=-1,ReleaseTick=-1,ContactTick=-1;
+        public float ContactHeight; public bool ShieldHit;
         public Gear Released;
         public Lane ReleaseLane;
         public float Pace=1,Lift;

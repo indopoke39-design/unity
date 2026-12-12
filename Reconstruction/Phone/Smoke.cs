@@ -11,17 +11,68 @@ public partial class Field
             profile=new Profile();profile.Preset(3);Apply();Home();
             string path=System.IO.Path.GetFullPath("../out/visual");System.IO.Directory.CreateDirectory(path);
             async System.Threading.Tasks.Task Capture(string name){
-                for(int j=0;j<8;j++)await ToSignal(GetTree(),SceneTree.SignalName.ProcessFrame);
+                for(int j=0;j<(Review?2:5);j++)await ToSignal(RenderingServer.Singleton,RenderingServer.SignalName.FramePostDraw);
                 using var image=GetViewport().GetTexture().GetImage();
                 if(image==null||image.IsEmpty()||image.SavePng(System.IO.Path.Combine(path,name+".png"))!=Error.Ok)throw new Exception("Capture failed: "+name);
                 GD.Print("VISUAL CAPTURE "+name);
+            }
+            SetProcess(false);elapsed=0;DrawWorld();hud.QueueRedraw();
+            if(Review){
+                profile.Preset(4);Apply();hud.Visible=false;
+                cam.Fov=43;cam.Position=new Vector3(0,1.377f,6.335f);cam.LookAt(new Vector3(0,1.298f,0));
+                for(int f=0;f<5;f++){
+                    scene.Blue=f;
+                    for(int slot=0;slot<4;slot++){
+                        var actor=new Actor(slot,0,slot%3,slot==3,Gear.Sword);
+                        scene.Equip(actor);
+                        var p=new Vector3((slot-1.5f)*1.581f,.099f,0);
+                        ActorView(actor,p,Y(Mathf.Pi+(actor.Mounted?-.89f:-.281f)),0,false);
+                        shadows.Put(Basis.Identity,p);
+                    }
+                    Flush();shadows.Upload();await Capture("roster-"+Catalog.Factions[f]);
+                }
+                for(int k=0;k<9;k++){
+                    scene.Blue=k%5;scene.Player.Horse=k==4;scene.Player.Equip((Gear)k);scene.Player.Shield=Rules.OneHand((Gear)k);
+                    Preview();
+                    cam.Position=preview.Mounted?new Vector3(2.45f,1.63f,3.22f):new Vector3(1.11f,1.46f,2.535f);
+                    cam.LookAt(new Vector3(0,preview.Mounted?1.486f:1.18f,0));cam.Fov=57;
+                    preview.Lane=(Lane)(k%4);preview.Wind=Rules.Get(preview.Weapon).Wind/3;
+                    ActorView(preview,new Vector3(0,.1f,0),Y(Mathf.Pi),4,false);
+                    Flush();await Capture("stance-"+preview.Weapon);
+                }
+                profile=new Profile();profile.Preset(3);Apply();
+                setup.Blue=setup.Red=100;
+                Start(false);Begin();
+                for(int t=0;t<155;t++)game.Step();
+                for(int i=0;i<6;i++){Lens(i);if(i==4)free=new Vector3(-6,4,11);DrawWorld();await Capture("camera-"+i);}
+                Finish(true);
+                setup.Blue=setup.Red=500;Start(false);Begin();Lens(2);game.Autonomous=true;
+                for(int j=0;j<201;j++)game.Step();
+                DrawWorld();await Capture("army-500v500");
+                Finish(true);
+                setup.Blue=setup.Red=12;profile.World.Player.Equip(Gear.Greatsword);
+                Start(false);Begin();Lens(0);hud.Visible=true;
+                for(int n=0;n<24;n++){
+                    game.Step(new InputFrame{Strike=n==0,Direction=Lane.High,Look=System.Numerics.Vector2.UnitY});
+                    if(n%3==0){DrawWorld();hud.QueueRedraw();await Capture("swing-"+n.ToString("D2"));}
+                }
+                Finish(true);
+                for(int i=0;i<4;i++){
+                    profile.Preset(i==0?0:i==1?1:i==2?2:5);Apply();
+                    profile.World.Weather=(Weather)i;profile.World.Light=(Daylight)i;profile.World.Map=(Landscape)(i%3);
+                    setup.Blue=setup.Red=20;
+                    Start(false);Begin();Lens(0);DrawWorld();hud.QueueRedraw();
+                    await Capture("conditions-"+scene.Weather+"-"+scene.Light);
+                    Finish(true);
+                }
+                StopAudio();GD.Print("REVIEW COMPLETE");GetTree().Quit();return;
             }
             await Capture("01-title");
             for(int i=0;i<3;i++){
                 profile.World.Map=(Landscape)i;profile.World.Weather=i==1?Weather.Overcast:i==2?Weather.Rain:Weather.Clear;
                 profile.World.Light=i==2?Daylight.Dusk:Daylight.Day;setup.Blue=setup.Red=18;
                 Start(false);Begin();Lens(0);
-                for(int j=0;j<120;j++)game.Step();DrawWorld();await Capture("0"+(i+2)+"-"+scene.Map);
+                for(int j=0;j<120;j++)game.Step();DrawWorld();hud.QueueRedraw();await Capture("0"+(i+2)+"-"+scene.Map);
                 Finish(true);Home();
             }
             StopAudio();GD.Print("VISUAL CHECK COMPLETE");GetTree().Quit();
@@ -78,8 +129,8 @@ public partial class Field
             setup.Blue=setup.Red=500;Start(false);Begin();Lens(3);for(int i=0;i<24;i++)_Process(.04);
             Check(game.Units.Length==1002&&game.Tick>20,"1,002 combatants running");
             for(int l=0;l<3;l++)for(int i=0;i<35;i++)ReadMesh(l*100+i);
-            
-            Check(shapes.Count==105,"all mesh indices");
+
+            Check(shapes.Count==105,"all mesh indices");Replay();
             Show(Page.Pause); StopAudio(); await ToSignal(GetTree().CreateTimer(.25),SceneTreeTimer.SignalName.Timeout); GD.Print("SMOKE COMPLETE");GetTree().Quit();
         }catch(Exception ex){GD.PushError(ex.ToString());GetTree().Quit(1);}
     }

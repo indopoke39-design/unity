@@ -17,12 +17,15 @@ namespace Iron
         public int AttackSign=>World?.Attacker==1?1:-1;
         public static float Ground(Landscape map,V p)
         {
-            if(map==Landscape.Ironhold)return 0;
             float z=Math.Abs(p.Y),x=Math.Abs(p.X);
-            if(map==Landscape.Ashen)
-                return Math.Clamp((x-13)/32,0,1)*Math.Clamp((65-z)/36,0,1)*5+1.7f*(float)Math.Sin(p.Y*.045);
-            return Math.Clamp((z-4)/15,0,1)*(.9f+.8f*(float)Math.Cos(.059*p.X))+
-                Math.Clamp((x-42)/52,0,1)*(float)Math.Sin(p.Y*.04)*2;
+            float smooth(float n){n=Math.Clamp(n,0,1);return n*n*(3-2*n);}
+            float ridges=1.45f*MathF.Sin(p.X*.045f+p.Y*.013f)*MathF.Cos(.059f*p.Y-.013f*p.X)
+                 +.45f*MathF.Sin(p.X*.127f-p.Y*.06f)+.23f*MathF.Cos(.137f*p.Y+.13f*p.X);
+            if(map==Landscape.Ironhold)return smooth((z-12)/29)*ridges*.46f;
+            if(map==Landscape.Ashen)return smooth((x-9)/38)*smooth((86-z)/56)*7.85f+ridges*.72f;
+            float channel=smooth((x-10)/4);
+            float bank=smooth((z-1.65f+.389f*MathF.Sin(p.X*.76f)+.316f*MathF.Cos(p.X*.33f))/2.07f);
+            return smooth((z-3)/21)*(1.65f+ridges)+channel*(bank*.38f-.291f)+.023f;
         }
         public float Surface(V p)=>World==null?0:Ground(World.Map,p);
         public static float Ladder(int n)=>n==0?-15:15;

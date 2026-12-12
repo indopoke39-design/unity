@@ -17,10 +17,14 @@ void vertex(){
  vec4 b=texelFetch(joints,ivec2(j+1,row),0);
  vec4 c=texelFetch(joints,ivec2(j+2,row),0);
  mat3 bone=transpose(mat3(a.xyz,b.xyz,c.xyz));
+ vec4 uniform_data=texelFetch(joints,ivec2(99,row),0);
+ bool fp=uniform_data.a<-.5;
+ if(j==48)VERTEX.z+=(uniform_data.a+(fp?2.:0.))*.084*pow(abs(VERTEX.y)/.818,2.);
  VERTEX=bone*VERTEX+vec3(a.w,b.w,c.w);
  NORMAL=normalize(bone*NORMAL);
  kind=round(UV2.y);
- vec3 tint=texelFetch(joints,ivec2(99,row),0).rgb;
+ if(fp&&((j<48&&j!=12&&j!=15&&j!=21&&j!=24)||j==96))VERTEX=vec3(0.);
+ vec3 tint=uniform_data.rgb;
  vec3 dye=kind==2.0?tint:COLOR.rgb;
  if(kind==8.0)dye*=mix(0.48,1.24,INSTANCE_CUSTOM.b);
  if(kind==7.0 && dye.r>dye.g*1.18)dye*=0.79+0.33*INSTANCE_CUSTOM.a;
