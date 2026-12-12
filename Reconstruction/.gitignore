@@ -1,0 +1,15 @@
+Phone/.godot/
+Phone/Audio/
+Phone/Notices/
+Phone/Fonts/
+Phone/Art/*.bin
+Phone/Art/*.png*
+Phone/*.cs.uid
+Phone/Core/*.uid
+Phone/Shaders/*.uid
+out/
+*.apk
+__pycache__/
+!Phone/IronSovereign.csproj
+!Phone/IronSovereign.sln
+outgen.log

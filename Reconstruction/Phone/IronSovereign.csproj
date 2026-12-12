@@ -1,0 +1,9 @@
+<Project Sdk="Godot.NET.Sdk/4.6.3">
+<PropertyGroup>
+<TargetFramework>net9.0</TargetFramework>
+<EnableDynamicLoading>true</EnableDynamicLoading>
+<InvariantGlobalization>true</InvariantGlobalization>
+<RootNamespace>IronMobile</RootNamespace>
+<NuGetAudit>false</NuGetAudit>
+</PropertyGroup>
+</Project>
