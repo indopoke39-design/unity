@@ -271,6 +271,17 @@ edit("export_presets.cfg",[
 ('package/unique_name="com.ironsovereign.enhanced"','package/unique_name="com.ironsovereign.premium"'),
 ('package/name="Iron Sovereign Enhanced"','package/name="Iron Sovereign Premium"')
 ])
+# Keep the signing gate aligned with the Premium manifest; never skip verification.
+sign=root/"Authoring"/"sign.sh"
+s=sign.read_text(encoding="utf-8")
+old_check='grep -F "package: name=\'com.ironsovereign.enhanced\'" out/badging.txt'
+new_check="""grep -F "package: name='com.ironsovereign.premium'" out/badging.txt
+grep -F "versionCode='8'" out/badging.txt
+grep -F "versionName='0.5.0'" out/badging.txt
+grep -F "application-label:'Iron Sovereign Premium'" out/badging.txt"""
+if s.count(old_check)!=1:
+    raise RuntimeError("Unexpected signing validation script; cannot safely patch package ID")
+sign.write_text(s.replace(old_check,new_check,1),encoding="utf-8")
 assert core=={p.name:hashlib.sha256(p.read_bytes()).hexdigest() for p in (phone/"Core").glob("*.cs")}
 assert assets=={p.name:hashlib.sha256(p.read_bytes()).hexdigest() for p in (phone/"Art").glob("*.bin")}
 print("PREMIUM PATCH APPLIED; simulation and original baked models unchanged")
