@@ -1,0 +1,21 @@
+config_version=5
+
+[application]
+config/name="Iron Duel"
+run/main_scene="res://Arena.tscn"
+config/features=PackedStringArray("4.5", "C#", "GL Compatibility")
+
+[display]
+window/size/viewport_width=1152
+window/size/viewport_height=648
+window/stretch/mode="canvas_items"
+window/stretch/aspect="keep"
+window/handheld/orientation=0
+
+[dotnet]
+project/assembly_name="IronDuel"
+
+[rendering]
+renderer/rendering_method="gl_compatibility"
+renderer/rendering_method.mobile="gl_compatibility"
+textures/default_filters/use_nearest_mipmap_filter=false
