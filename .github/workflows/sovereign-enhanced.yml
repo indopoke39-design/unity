@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - 'IronSovereign_Enhanced_Source.zip'
+      - '.github/workflows/sovereign-enhanced.yml'
 permissions:
   contents: read
 concurrency:
@@ -26,6 +27,8 @@ jobs:
           unzip -q IronSovereign_Enhanced_Source.zip -d sovereign
           test -f sovereign/Phone/Visuals.cs
           test -f sovereign/Phone/project.godot
+          # FACE_Z is documented as enum value 2; avoid version-specific C# enum spelling.
+          sed -i 's/PlaneMesh\.OrientationEnum\.FaceZ/(PlaneMesh.OrientationEnum)2/g' sovereign/Phone/Visuals.cs
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 9.0.x
