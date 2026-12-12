@@ -28,6 +28,9 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: ''
       - name: Install Android tools
         shell: bash
         run: |
@@ -35,6 +38,7 @@ jobs:
           sdk="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
           sdkmanager --sdk_root="$sdk" "platform-tools" "platforms;android-35" "build-tools;35.0.0" "ndk;28.1.13356709" "cmake;3.10.2.4988404"
           mkdir -p "$HOME/.android" "$HOME/.config/godot"
+          rm -f "$HOME/.android/debug.keystore"
           keytool -genkeypair -noprompt -keystore "$HOME/.android/debug.keystore" -storepass android -keypass android -alias androiddebugkey -dname "CN=Android Debug,O=Android,C=US" -keyalg RSA -keysize 2048 -validity 10000
           printf '[gd_resource type="EditorSettings" format=3]\n\n[resource]\nexport/android/android_sdk_path = "%s"\nexport/android/java_sdk_path = "%s"\nexport/android/debug_keystore = "%s"\n' "$sdk" "$JAVA_HOME" "$HOME/.android/debug.keystore" > "$HOME/.config/godot/editor_settings-4.5.tres"
           cp "$HOME/.config/godot/editor_settings-4.5.tres" "$HOME/.config/godot/editor_settings-4.tres"
@@ -64,7 +68,7 @@ jobs:
         working-directory: Godot
         run: |
           set -euo pipefail
-          dotnet new sln -n IronDuel --force
+          dotnet new sln -n IronDuel --format sln --force
           dotnet sln IronDuel.sln add IronDuel.csproj
           dotnet build IronDuel.csproj -c Debug
           "$GODOT_BIN" --headless --editor --path . --import
