@@ -187,7 +187,7 @@ public partial class Field
         var water=Surface("water");
         water.SetShaderParameter("flow",MapTex("Wash"));water.SetShaderParameter("sky_tint",sky);
         water.SetShaderParameter("storm",weather==Weather.Rain?1f:0f);
-        var plane=new PlaneMesh{Size=new Vector2(148,7.68f),SubdivideWidth=118,SubdivideDepth=14,Material=water};
+        var plane=new PlaneMesh{Size=new Vector2(155,8.41f),SubdivideWidth=118,SubdivideDepth=14,Material=water};
         land.AddChild(new MeshInstance3D{Mesh=plane,Position=new G(side*86,.003f,0),CastShadow=GeometryInstance3D.ShadowCastingSetting.Off});
     }
 }

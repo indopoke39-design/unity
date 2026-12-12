@@ -26,6 +26,13 @@ void vertex(){
  if(fp&&((j<48&&j!=12&&j!=15&&j!=21&&j!=24)||j==96))VERTEX=vec3(0.);
  vec3 tint=uniform_data.rgb;
  vec3 dye=kind==2.0?tint:COLOR.rgb;
+ if(j<45){
+  vec4 kit=texelFetch(joints,ivec2(100,row),0);
+  float tier=j==6?kit.x:j==15||j==24?kit.z:j>=27?kit.w:kit.y;
+  if(tier<.5&&kind<1.5){kind=5.;dye=vec3(.34,.218,.16);}
+  if(tier>1.5&&kind==5.){kind=0.;dye=vec3(.382,.42,.46);}
+  if(tier>1.5&&kind==0.)dye*=vec3(1.13,1.04,.91);
+ }
  if(kind==8.0)dye*=mix(0.48,1.24,INSTANCE_CUSTOM.b);
  if(kind==7.0 && dye.r>dye.g*1.18)dye*=0.79+0.33*INSTANCE_CUSTOM.a;
  pigment=OUTPUT_IS_SRGB?dye:pow(dye,vec3(2.2));

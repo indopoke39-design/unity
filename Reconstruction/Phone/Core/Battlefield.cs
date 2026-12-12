@@ -23,7 +23,7 @@ namespace Iron
                  +.45f*MathF.Sin(p.X*.127f-p.Y*.06f)+.23f*MathF.Cos(.137f*p.Y+.13f*p.X);
             if(map==Landscape.Ironhold)return smooth((z-12)/29)*ridges*.46f;
             if(map==Landscape.Ashen)return smooth((x-9)/38)*smooth((86-z)/56)*7.85f+ridges*.72f;
-            float channel=smooth((x-10)/4);
+            float channel=smooth((x-11.35f-.72f*MathF.Cos(p.Y*.94f))/3.1f);
             float bank=smooth((z-1.65f+.389f*MathF.Sin(p.X*.76f)+.316f*MathF.Cos(p.X*.33f))/2.07f);
             return smooth((z-3)/21)*(1.65f+ridges)+channel*(bank*.38f-.291f)+.023f;
         }

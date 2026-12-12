@@ -24,6 +24,7 @@ public partial class Field
         public int Count;
         public Transform3D[] Items=new Transform3D[8];
         public Color[] Slots;
+        float[] packed;
         public Batch(Node3D parent,Mesh mesh,bool skin=false)
         {
             if(skin)Slots=new Color[8];
@@ -46,13 +47,28 @@ public partial class Field
                 M.InstanceCount=Items.Length;
                 if(Slots!=null)for(int i=0;i<Items.Length;i++)M.SetInstanceColor(i,Colors.White);
             }
-            for(int i=0;i<Count;i++){M.SetInstanceTransform(i,Items[i]);if(Slots!=null){M.SetInstanceCustomData(i,Slots[i]);}}
+            if(Count>=24&&Slots!=null){
+                if(packed==null||packed.Length!=Items.Length*20)packed=new float[Items.Length*20];
+                for(int i=0;i<Count;i++){
+                    int index=i*20;var m=Items[i].Basis;var p=Items[i].Origin;var data=Slots[i];
+                    packed[index]=m.X.X;packed[index+1]=m.Y.X;packed[index+2]=m.Z.X;packed[index+3]=p.X;
+                    packed[index+4]=m.X.Y;packed[index+5]=m.Y.Y;packed[index+6]=m.Z.Y;packed[index+7]=p.Y;
+                    packed[index+8]=m.X.Z;packed[index+9]=m.Y.Z;packed[index+10]=m.Z.Z;packed[index+11]=p.Z;
+                    packed[index+12]=packed[index+13]=packed[index+14]=packed[index+15]=1;
+                    packed[index+16]=data.R;packed[index+17]=data.G;packed[index+18]=data.B;packed[index+19]=data.A;
+                }
+                M.Buffer=packed;
+            }else for(int i=0;i<Count;i++){
+                M.SetInstanceTransform(i,Items[i]);if(Slots!=null)M.SetInstanceCustomData(i,Slots[i]);
+            }
             M.VisibleInstanceCount=Count;Count=0;
         }
     }
     // One actor per row. Bone transforms are composed in actor space by the IK solver.
     // Compact the visible rows so a chase camera doesn't upload offscreen poses.
-    const int Width=100;
+    const int Width=101;
+    ShaderMaterial distanceSurface;
+    G eyePosition;
     int row,capacity;
     float[] bones=new float[1002*Width*4];
     byte[] transfer;
@@ -74,6 +90,7 @@ public partial class Field
             r.BaseStream.Seek(v*37+f*6,SeekOrigin.Current);
         }
         if(r.BaseStream.Position!=source.Length)throw new InvalidDataException("Host length");
+        distanceSurface=Surface("distance");
         armourSurface.SetShaderParameter("alloy",MapTex("Alloy"));
         armourSurface.SetShaderParameter("fabric",MapTex("Linen"));
         armourSurface.SetShaderParameter("links",MapTex("Links"));
@@ -101,7 +118,7 @@ public partial class Field
         arr[(int)Mesh.ArrayType.Index]=idx;arr[(int)Mesh.ArrayType.Color]=tint;
         var mesh=new ArrayMesh();mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles,arr);
         mesh.CustomAabb=new Aabb(new G(-3,-2,-4),new G(6,7,8));
-        mesh.SurfaceSetMaterial(0,armourSurface);shapes[n]=mesh;return mesh;
+        mesh.SurfaceSetMaterial(0,n>=200?distanceSurface:armourSurface);shapes[n]=mesh;return mesh;
     }
     void Model(int n,Basis rot,G pos)
     {
@@ -113,7 +130,7 @@ public partial class Field
     }
     void Bone(int id,G p,Basis r)
     {
-        int i=row*400+id*12;
+        int i=row*Width*4+id*12;
         bones[i]=r.X.X;bones[i+1]=r.Y.X;bones[i+2]=r.Z.X;bones[i+3]=p.X;
         bones[i+4]=r.X.Y;bones[i+5]=r.Y.Y;bones[i+6]=r.Z.Y;bones[i+7]=p.Y;
         bones[i+8]=r.X.Z;bones[i+9]=r.Y.Z;bones[i+10]=r.Z.Z;bones[i+11]=p.Z;
@@ -127,9 +144,10 @@ public partial class Field
             buffer?.Dispose();buffer=Image.CreateEmpty(Width,capacity,false,Image.Format.Rgbaf);
             palette=ImageTexture.CreateFromImage(buffer);
             armourSurface.SetShaderParameter("joints",palette);
+            distanceSurface.SetShaderParameter("joints",palette);
         }
         if(row>0){
-            Buffer.BlockCopy(bones,0,transfer,0,row*1600);
+            Buffer.BlockCopy(bones,0,transfer,0,row*Width*16);
             buffer.SetData(Width,capacity,false,Image.Format.Rgbaf,transfer);
             palette.Update(buffer);
         }
@@ -140,7 +158,16 @@ public partial class Field
     static Basis Y(float r)=>new(G.Up,r);
     static Basis Z(float r)=>new(G.Back,r);
     static Basis Align(G from,G to)=>new(new Quaternion(from,to.Normalized()));
-    static Basis Stretch(G delta,float standard)=>Align(G.Down,delta).ScaledLocal(new G(1,delta.Length()/standard,1));
+    // Shortest rotation from -Y. Build columns analytically to avoid redundant normalizations.
+    static Basis Stretch(G delta,float standard)
+    {
+        float len=delta.Length();
+        if(len<.00001f)return Basis.Identity;
+        G dir=delta/len;
+        if(dir.Y>.99991f)return X(Mathf.Pi).ScaledLocal(new G(1,len/standard,1));
+        float k=1/(1-dir.Y),ax=dir.X*k,az=dir.Z*k;
+        return new Basis(new G(1-dir.X*ax,dir.X,-dir.Z*ax),-delta/standard,new G(-dir.X*az,dir.Z,1-dir.Z*az));
+    }
     void Limb(int first,G pivot,G goal,G pole,float a,float b)
     {
         G diff=goal-pivot;float len=Math.Max(.001f,diff.Length());G d=diff/len;
@@ -178,7 +205,7 @@ public partial class Field
     void ActorView(Actor a,G pos,Basis turn,int tick,bool far,bool hide=false,float died=0)
     {
         int id=a.Id;
-        float distance=cam.Position.DistanceSquaredTo(pos);
+        float distance=eyePosition.DistanceSquaredTo(pos);
         int prev=skinLod[id];float radius=5.3f+profile.Options[0]*1.32f;
         float threshold=radius*(prev==0?1.12f:.94f);
         float mid=(18+profile.Options[0]*5)*(prev==200?.94f:1.1f);
@@ -186,10 +213,14 @@ public partial class Field
         if(game==null||hide)lod=0;
         Commander chief=a.Team==0?scene.Player:scene.Enemy;
         var color=coats[a.Team*5+a.Model/4];
-        int tint=row*400+396;
+        int tint=row*Width*4+396;
         bones[tint]=color.R;bones[tint+1]=color.G;bones[tint+2]=color.B;bones[tint+3]=a.Weapon==Gear.Bow&&a.Wind>0?1-a.Wind/(float)Rules.Get(Gear.Bow).Wind:0;
         tag=new Color((row%256)/255f,(row/256)/255f,((id*37+9)%17)/16f,a.Commander?1-chief.Skin*.22f:((id*23+8)%13)/12f);
         if(hide)bones[tint+3]-=2;
+        bones[tint+4]=a.Commander?chief.Helmet:1;
+        bones[tint+5]=a.Commander?chief.Armor:1;
+        bones[tint+6]=a.Commander?chief.Gloves:1;
+        bones[tint+7]=a.Commander?chief.Boots:1;
         float alpha=clock.Alpha;
         float time=(game==null?elapsed:(tick+alpha)/30f)+id*.71f;
         float phase=Mathf.Lerp(a.LastStride,a.Stride,alpha);
@@ -226,7 +257,7 @@ public partial class Field
         var cape=chest+torso*new G(0,.436f,.183f);
         var flutter=X(-.145f-.23f*move+.046f*MathF.Sin(time*4))*Z(.046f*step);
         Bone(15,cape,flutter);Bone(32,cape+flutter*new G(0,-.48f,.085f),flutter*X(-.064f-.092f*MathF.Sin(time*5)));
-        var local=turn.Inverse()*Pos(a.Velocity);
+        var local=turn.Transposed()*Pos(a.Velocity);
         G travel=local.LengthSquared()>.001f?local.Normalized():G.Forward;
         for(int i=0;i<2;i++){
             int leg=9+i*3;float sign=1-i*2;

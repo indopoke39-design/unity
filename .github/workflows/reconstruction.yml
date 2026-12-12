@@ -35,7 +35,7 @@ jobs:
       - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3
         with:
           distribution: temurin
-          java-version: '21.0.9+10'
+          java-version: '21'
       - uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407
         with:
           packages: ''
@@ -43,6 +43,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          java -version 2> /tmp/iron-java.txt
+          grep -F '21.0.13' /tmp/iron-java.txt
           sdk="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
           sdkmanager --sdk_root="$sdk" "platform-tools" "platforms;android-36" "build-tools;36.0.0"
           echo "$sdk/build-tools/36.0.0" >> "$GITHUB_PATH"

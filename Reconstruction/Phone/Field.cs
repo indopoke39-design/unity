@@ -198,7 +198,7 @@ public partial class Field:Node3D
             if(game.Siege){gate.Visible=!game.Gate.Open;gate.Rotation=new G(0,0,.013f*(120-game.Gate.Gate)/30f);ram.Position=new G(0,1,-game.RamDistance*game.AttackSign);}
             if(rain!=null)rain.Position=cam.Position+G.Up*12;
             cam.Near=!planning&&lens==1?.043f:planning?.4f:.108f;
-            G eyePos=cam.Position;float detail=12+profile.Options[0]*3.5f;
+            G eyePos=eyePosition=cam.Position;float detail=12+profile.Options[0]*3.5f;
             // Cull individual actors before grouping. Keep parked horses and near shadow casters.
             Basis view=cam.Basis.Transposed();
             float tanV=Mathf.Tan(Mathf.DegToRad(cam.Fov)*.5f);
